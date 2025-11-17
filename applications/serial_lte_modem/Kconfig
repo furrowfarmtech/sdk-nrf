@@ -6,6 +6,34 @@
 
 source "Kconfig.zephyr"
 
+menu "SLM External GNSS (NMEA) bridge"
+
+config SLM_EXT_NMEA
+    bool "Enable external NMEA bridge (#XEXTNMEA)"
+    default n
+    help
+      Adds AT#XEXTNMEA to start/stop ingesting NMEA lines from a second UART
+      and emit them as unsolicited URCs to the host.
+
+config SLM_EXT_NMEA_LINE_MAX
+    int "Max NMEA line length"
+    default 192
+    depends on SLM_EXT_NMEA
+
+config SLM_EXT_NMEA_RX_BUF_SZ
+    int "UART RX buffer size"
+    default 256
+    depends on SLM_EXT_NMEA
+
+config SLM_EXT_NMEA_CHECKSUM
+    bool "Validate NMEA checksum before forwarding"
+    default n
+    depends on SLM_EXT_NMEA
+    help
+      If enabled, drop lines with bad *hh checksum suffix.
+
+endmenu
+
 menu "Nordic Serial LTE Modem"
 
 config SLM_CUSTOMER_VERSION

@@ -39,4 +39,7 @@ if (CONFIG_SLM_FTPC OR CONFIG_SLM_TFTPC)
         add_subdirectory(src/ftp_c)
 endif()
 
+target_sources(app PRIVATE src/slm_at_extnmea.c)
+target_sources(app PRIVATE src/slm_extnmea.c)
+
 zephyr_include_directories(src)

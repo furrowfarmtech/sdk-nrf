@@ -68,6 +68,9 @@
 #if defined(CONFIG_SLM_CMUX)
 #include "slm_cmux.h"
 #endif
+#if defined(CONFIG_SLM_EXT_NMEA)
+#include "slm_at_extnmea.h"
+#endif
 
 LOG_MODULE_REGISTER(slm_at, CONFIG_SLM_LOG_LEVEL);
 
@@ -420,6 +423,13 @@ int slm_at_init(void)
 		 * especially during development.
 		 */
 		LOG_ERR("nRF Cloud could not be initialized: %d", err);
+		err = 0;
+	}
+#endif
+#if defined(CONFIG_SLM_EXT_NMEA)
+	err = slm_at_extnmea_init();
+	if (err) {
+		LOG_ERR("ext nmea could not be initialized: %d", err);
 		err = 0;
 	}
 #endif
