@@ -426,13 +426,6 @@ int slm_at_init(void)
 		err = 0;
 	}
 #endif
-#if defined(CONFIG_SLM_EXT_NMEA)
-	err = slm_at_extnmea_init();
-	if (err) {
-		LOG_ERR("ext nmea could not be initialized: %d", err);
-		err = 0;
-	}
-#endif
 #if defined(CONFIG_SLM_GNSS)
 	err = slm_at_gnss_init();
 	if (err) {
@@ -497,6 +490,13 @@ int slm_at_init(void)
 	if (err) {
 		LOG_ERR("PPP initialization failed. (%d)", err);
 		return err;
+	}
+#endif
+#if defined(CONFIG_SLM_EXT_NMEA)
+	err = slm_at_extnmea_init();
+	if (err) {
+		LOG_ERR("ext nmea could not be initialized: %d", err);
+		err = 0;
 	}
 #endif
 	return err;
@@ -578,6 +578,12 @@ void slm_at_uninit(void)
 	err = slm_at_carrier_uninit();
 	if (err) {
 		LOG_ERR("LwM2M carrier could not be uninitialized: %d", err);
+	}
+#endif
+#if defined(CONFIG_SLM_EXT_NMEA)
+	err = slm_at_extnmea_uninit();
+	if (err) {
+		LOG_ERR("ext nmea could not be uninitialized: %d", err);
 	}
 #endif
 }

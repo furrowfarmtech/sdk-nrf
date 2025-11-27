@@ -1,8 +1,10 @@
-/*
- * Copyright (c) 2019 Nordic Semiconductor ASA
- *
- * SPDX-License-Identifier: LicenseRef-Nordic-5-Clause
- */
+/*******************************************************************************
+*
+* Link 9151 firmware
+* Copyright: Furrow 2025
+* Created: Anthony Kahl
+*
+*******************************************************************************/
 
 #ifndef SLM_EXTNMEA_AT_
 #define SLM_EXTNMEA_AT_

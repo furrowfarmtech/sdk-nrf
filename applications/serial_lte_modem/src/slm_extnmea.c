@@ -1,3 +1,11 @@
+/*******************************************************************************
+*
+* Link 9151 firmware
+* Copyright: Furrow 2025
+* Created: Anthony Kahl
+*
+*******************************************************************************/
+
 #include "slm_extnmea.h"
 #include "slm_at_host.h"
 #include <zephyr/logging/log.h>
@@ -6,6 +14,8 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
+#include <zephyr/drivers/gpio.h>
+#include <zephyr/pm/device.h>
 
 LOG_MODULE_REGISTER(slm_extnmea, LOG_LEVEL_INF);
 
@@ -22,23 +32,11 @@ static void nmea_tx_thread(void)
 	char line[kMaxNmeaLineSize];
 	while (1) {
 		if (k_msgq_get(&nmea_q, line, K_FOREVER) == 0) {
-			urc_send("#XEXTNMEA: \"%s\"\r\n", line);
+			rsp_send_indicate("#XEXTNMEA: \"%s\"\r\n", line);
 		}
 	}
 }
 K_THREAD_DEFINE(nmea_tx_tid, 1024, nmea_tx_thread, NULL, NULL, NULL, 5, 0, 0);
-
-void urc_send(const char *fmt, ...)
-{
-	static char out[CONFIG_SLM_EXT_NMEA_LINE_MAX + 32];
-	va_list ap;
-	va_start(ap, fmt);
-	int n = vsnprintk(out, sizeof(out), fmt, ap);
-	va_end(ap);
-	if (n > 0) {
-		slm_at_send(out, n);
-	}
-}
 
 static struct uart_callback_data {
 	struct k_mutex lock;
@@ -108,6 +106,8 @@ static void flush_line_if_complete(void)
 	ctx.line_len = 0;
 }
 
+static K_SEM_DEFINE(rx_disabled_sem, 0, 1);
+
 static void gps_uart_cb(const struct device *dev, struct uart_event *evt, void *user_data)
 {
 	switch (evt->type) {
@@ -145,6 +145,8 @@ static void gps_uart_cb(const struct device *dev, struct uart_event *evt, void *
 		if (ctx.running) {
 			next_buf = rx_buf_b;
 			(void)uart_rx_enable(gps_uart, rx_buf_a, sizeof(rx_buf_a), kUartTimeout);
+		} else {
+			k_sem_give(&rx_disabled_sem);
 		}
 		break;
 
@@ -159,18 +161,26 @@ static void gps_uart_cb(const struct device *dev, struct uart_event *evt, void *
 	}
 }
 
+static const struct gpio_dt_spec sGpsPwrPin = GPIO_DT_SPEC_GET(DT_NODELABEL(gpspwr), gpios);
+
 int slm_extnmea_init(void)
 {
 	if (!device_is_ready(gps_uart)) {
 		LOG_ERR("extnmea UART not ready");
 		return -ENODEV;
 	}
+
+    if (device_is_ready(sGpsPwrPin.port)) {
+        gpio_pin_configure_dt(&sGpsPwrPin, GPIO_OUTPUT_INACTIVE);
+    }
+
 	k_mutex_init(&ctx.lock);
 	ctx.running = false;
 	ctx.line_len = 0;
 	ctx.baud = 0;
 	uart_callback_set(gps_uart, gps_uart_cb, NULL);
-	slm_extnmea_stop();
+	(void)uart_rx_disable(gps_uart);
+	(void)pm_device_action_run(gps_uart, PM_DEVICE_ACTION_SUSPEND);
 	return 0;
 }
 
@@ -187,6 +197,7 @@ uint32_t slm_extnmea_current_baud(void)
 int slm_extnmea_start(void)
 {
 	k_mutex_lock(&ctx.lock, K_FOREVER);
+	(void)pm_device_action_run(gps_uart, PM_DEVICE_ACTION_RESUME);
 	next_buf = rx_buf_b;
 	int err = uart_rx_enable(gps_uart, rx_buf_a, sizeof(rx_buf_a), kUartTimeout);
 	if (err) {
@@ -194,6 +205,7 @@ int slm_extnmea_start(void)
 		k_mutex_unlock(&ctx.lock);
 		return err;
 	}
+	gpio_pin_set_dt(&sGpsPwrPin, 1);
 	ctx.running = true;
 	k_mutex_unlock(&ctx.lock);
 	return 0;
@@ -209,6 +221,9 @@ int slm_extnmea_stop(void)
 	ctx.running = false; /* set before disable to gate re-enable */
 	ctx.line_len = 0;
 	(void)uart_rx_disable(gps_uart);
+	k_sem_take(&rx_disabled_sem, K_MSEC(100));
+	(void)pm_device_action_run(gps_uart, PM_DEVICE_ACTION_SUSPEND);
+	gpio_pin_set_dt(&sGpsPwrPin, 0);
 	k_mutex_unlock(&ctx.lock);
 	return 0;
 }
